@@ -22,14 +22,14 @@ main{max-width:760px;margin:0 auto;padding:12px}
 select,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 input[type=search]{flex:1;min-width:150px}
 table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden}
-th{font-size:12px;font-weight:600;color:var(--mut);text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
-td{padding:9px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
-th:nth-child(2),td:nth-child(2){text-align:left}
+th{font-size:11px;line-height:1.2;font-weight:600;color:var(--mut);text-align:right;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:8px 4px;font-size:13.5px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+th:nth-child(2),td:nth-child(2){text-align:left}td:nth-child(2){font-size:13px}
 th:first-child,td:first-child{text-align:center;width:42px}
 tr:last-child td{border-bottom:0}
 .rk{font-weight:700;font-size:16px}
 tr.t1 .rk{color:var(--gold)}tr.t2 .rk,tr.t3 .rk{color:var(--rail)}
-.nm{font-weight:600}.meta{font-size:12px;color:var(--mut)}
+.nm{font-weight:600;font-size:14px}.meta{font-size:12px;color:var(--mut)}
 .tot{font-weight:700}
 .empty{padding:28px;text-align:center;color:var(--mut)}
 .disc{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:8px;padding:9px 12px;margin-bottom:10px;font-size:13px;color:var(--ink)}
@@ -54,7 +54,7 @@ footer a{color:var(--rail);cursor:pointer;text-decoration:underline}
  <select id="div" aria-label="Division"><option value="">All divisions</option></select>
  <input type="search" id="q" placeholder="Search name or roll no.">
 </div>
-<table><thead><tr><th>Rank</th><th>Name</th><th>Exam</th><th>Viva</th><th>Total</th></tr></thead><tbody id="rows"></tbody></table>
+<table><thead id="head"></thead><tbody id="rows"></tbody></table>
 <div id="note" class="meta" style="margin-top:8px"></div>
 
 <div id="admin">
@@ -102,16 +102,18 @@ const f=n=>n===null?"-":(Math.round(n*100)/100).toString();
 
 function buildSelectors(){
  PH=phasesIn();noViva=new Set(PH.filter(p=>!students.some(s=>typeof s[`Ph-${p} Viva`]==="number")));
- const opts=PH.map(p=>`<option value="${p}">Phase ${p}</option>`);
- if(PH.length>1)opts.push(`<option value="ALL">All phases</option>`);
- const sel=$("phase");if(!phase||![...PH,"ALL"].includes(phase))phase=PH[PH.length-1]||"";
+ const opts=PH.map(p=>`<option value="${p}">Phase ${p} only</option>`);
+ if(PH.length>1)opts.unshift(`<option value="ALL">All phases (overall)</option>`);
+ const sel=$("phase");if(!phase||![...PH,"ALL"].includes(phase))phase=PH.length>1?"ALL":(PH[0]||"");
  sel.innerHTML=opts.join("");sel.value=phase;
  const dv=$("div"),cur=dv.value,ds=[...new Set(students.map(s=>s.Division).filter(Boolean))].sort();
  dv.innerHTML=`<option value="">All divisions</option>`+ds.map(x=>`<option>${esc(x)}</option>`).join("");dv.value=cur;
 }
 function render(){
  const use=phase==="ALL"?PH:phase?[phase]:[];
- const all=students.map(d=>({...d,...calc(d,use)}));
+ const cols=[];use.forEach(p=>["Exam","Viva"].forEach(k=>{const key=`Ph-${p} ${k}`;if(students.some(s=>typeof s[key]==="number"))cols.push({k:key,h:`Ph-${p}<br>${k}`})}));
+ $("head").innerHTML=`<tr><th>Rank</th><th>Name</th>${cols.map(c=>`<th>${c.h}</th>`).join("")}<th>Total</th></tr>`;
+ const all=students.map(d=>({...d,t:calc(d,use).t}));
  const inScope=all.filter(d=>scope==="ALL"||zone(d)===scope);
  const rs=rankIn(inScope);
  const dr={};[...new Set(all.map(d=>d.Division))].forEach(v=>dr[v]=rankIn(all.filter(d=>d.Division===v)));
@@ -119,8 +121,8 @@ function render(){
  let list=inScope.filter(d=>(!dv||d.Division===dv)&&(!q||(d.Name||"").toLowerCase().includes(q)||d.id.toLowerCase()===q||d.id.startsWith(q)));
  list.sort((a,b)=>(rs.get(a.id)||1e9)-(rs.get(b.id)||1e9)||(a.Name||"").localeCompare(b.Name||""));
  $("rows").innerHTML=list.length?list.map(d=>{const r=rs.get(d.id);
-  return `<tr class="${r&&r<4?"t"+r:""}"><td class="rk">${r??"-"}</td><td><div class="nm">${esc(d.Name)}</div><div class="meta">Roll ${esc(d.id)} / ${esc(d.Division)}${dr[d.Division].get(d.id)?` / Div rank ${dr[d.Division].get(d.id)}`:""}</div>${d.Remark?`<div class="meta" style="color:var(--bad)">${esc(d.Remark)}</div>`:""}</td><td>${f(d.e)}</td><td>${f(d.v)}</td><td class="tot">${f(d.t)}</td></tr>`}).join("")
-  :`<tr><td colspan="5" class="empty">${students.length?"No student matches.":"Loading..."}</td></tr>`;
+  return `<tr class="${r&&r<4?"t"+r:""}"><td class="rk">${r??"-"}</td><td><div class="nm">${esc(d.Name)}</div><div class="meta">Roll ${esc(d.id)} / ${esc(d.Division)}${dr[d.Division].get(d.id)?` / Div rank ${dr[d.Division].get(d.id)}`:""}</div>${d.Remark?`<div class="meta" style="color:var(--bad)">${esc(d.Remark)}</div>`:""}</td>${cols.map(c=>`<td>${f(typeof d[c.k]==="number"?d[c.k]:null)}</td>`).join("")}<td class="tot">${f(d.t)}</td></tr>`}).join("")
+  :`<tr><td colspan="${cols.length+3}" class="empty">${students.length?"No student matches.":"Loading..."}</td></tr>`;
  const unr=inScope.filter(d=>d.t===null).length;
  $("note").textContent=`${list.length} shown, ${inScope.length} in this list`+(unr?`. ${unr} not ranked (marks incomplete or absent).`:".");
 }
